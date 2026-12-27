@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: careclaimservice
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  data:
+    redis:
+      connect-timeout: 500ms
+      timeout: 500ms
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USER}
+    password: ${DATABASE_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+server:
+  port: ${PORT:8080}
+management:
+  health:
+    redis:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    enabled: ${CARECLAIM_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${CARECLAIM_API_DOCS_ENABLED:false}
+
+careclaim:
+  overview-cache:
+    enabled: ${CARECLAIM_CACHE_ENABLED:false}
+  assistant:
+    enabled: ${CARECLAIM_AI_ENABLED:false}

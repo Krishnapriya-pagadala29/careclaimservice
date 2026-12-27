@@ -1,0 +1,8 @@
+logging:
+  structured:
+    format:
+      console: ecs
+
+careclaim:
+  auth:
+    secure-cookies: true

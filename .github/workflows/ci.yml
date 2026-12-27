@@ -1,0 +1,47 @@
+name: CareClaim service CI
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit tests and package
+        run: bash mvnw -B -ntp verify
+      - name: PostgreSQL workflow smoke
+        shell: bash
+        env:
+          DATABASE_URL: jdbc:postgresql://127.0.0.1:5432/careclaim
+          DATABASE_USER: careclaim_ci
+          SPRING_PROFILES_ACTIVE: dev,demo
+          CARECLAIM_TEST_URL: http://127.0.0.1:8080
+        run: |
+          export DATABASE_PASSWORD="$(openssl rand -hex 24)"
+          docker run -d --name careclaim-postgres-ci -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_DB=careclaim -e POSTGRES_USER="$DATABASE_USER" -e POSTGRES_PASSWORD="$DATABASE_PASSWORD" postgres:17-alpine
+          trap 'docker rm -f careclaim-postgres-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if docker exec careclaim-postgres-ci pg_isready -U "$DATABASE_USER" -d careclaim; then break; fi
+            sleep 2
+          done
+          docker exec careclaim-postgres-ci pg_isready -U "$DATABASE_USER" -d careclaim
+          export JWT_SECRET_BASE64="$(openssl rand -base64 32)"
+          export DEMO_PASSWORD="$(openssl rand -hex 24)"
+          export BOOTSTRAP_ADMIN_EMAIL="admin@ci.example.invalid"
+          export BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          java -jar target/careclaimservice-*.jar > /tmp/careclaim.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; docker rm -f careclaim-postgres-ci >/dev/null 2>&1 || true; cat /tmp/careclaim.log' EXIT
+          curl --fail --silent --retry 45 --retry-delay 2 --retry-all-errors "$CARECLAIM_TEST_URL/actuator/health/readiness"
+          node scripts/smoke-identity.mjs
+          node scripts/smoke-core.mjs
+      - name: Build backend image
+        run: docker build -t careclaimservice:ci .
